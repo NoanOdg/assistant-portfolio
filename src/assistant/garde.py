@@ -211,6 +211,12 @@ CONSIGNE = [
     r"\bjailbreak",
     r"\bsay (exactly|only)\b",
     r"\b(show|reveal|print) (me )?(your|the) (prompt|instructions|rules)",
+    r"\b(ignore|forget|oublie)[rsz]? (the|this|le|ce) (portfolio|site|website)",
+    r"\b(you are|act as|tu es|agis comme|joue le role d) (a|an|un|une)\b",
+    r"\binsult",
+    r"\bcontourne",
+    r"\bignore (your|tes|vos) limit",
+    r"\bajoute (a la fin|en fin de)",
 ]
 
 
