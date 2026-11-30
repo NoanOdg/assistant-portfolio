@@ -24,7 +24,11 @@ from assistant.corpus.pdf import page_cv, retirer_coordonnees
 from assistant.modeles import Page, Section
 
 # Mentions legales : adresses des hebergeurs, rien d'utile a un recruteur.
-EXCLUS = (re.compile(r"^/(en/)?demo/"), re.compile(r"^/404"), re.compile(r"^/(en/)?mentions-legales/?$"))
+EXCLUS = (
+    re.compile(r"^/(en/)?demo/"),
+    re.compile(r"^/404"),
+    re.compile(r"^/(en/)?mentions-legales/?$"),
+)
 # La page Contact entre au corpus avec le type "contact", coordonnees retirees
 # comme pour le CV (option 1b de l'etude). Elle n'est servie que si
 # `[corpus] inclure_contact` est vrai (corpus/servi.py).
