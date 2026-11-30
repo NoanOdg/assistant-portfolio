@@ -119,6 +119,7 @@ class _Lecture:
         self.sections: list[Section] = []
         self.de_carte: list[bool] = []  # la section s'ouvre-t-elle sur une carte ?
         self.h2 = ""
+        self.ancre_h2 = ""
         self.chemin: tuple[str, ...] = ()
         self.ancre = ""
         self.carte = False
@@ -196,11 +197,14 @@ class _Lecture:
         self.vider()
         self.ouverts.add(id(h))
         t = _norm(self._brut(h.children))
+        ancre = str(h.get("id") or "")
         if h.name == "h2":
-            self.h2, self.chemin = t, (t,)
+            self.h2, self.chemin, self.ancre_h2 = t, (t,), ancre
         else:
             self.chemin = (self.h2, t) if self.h2 else (t,)
-        self.ancre = str(h.get("id") or "")
+            # Un h3 sans id : le lien de la source mene a sa section h2.
+            ancre = ancre or self.ancre_h2
+        self.ancre = ancre
         self.carte = carte
 
     def vider(self, type_: str = "prose") -> None:
@@ -415,7 +419,8 @@ class _Lecture:
         entete += f" ({compte})." if compte else "."
         self.blocs = [entete] + [f"{cat}{self.sep}{', '.join(b)}." for cat, b in lignes]
         self.chemin = (libelle or entete,)
-        self.ancre, self.carte = "", False
+        # L'id du bloc de la pile, s'il en a un : le lien de la source y mene.
+        self.ancre, self.carte = str(el.get("id") or ""), False
         self.vider("pile")
         self.chemin, self.ancre, self.carte = chemin, ancre, carte
 

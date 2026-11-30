@@ -135,7 +135,7 @@ Réponses :
 | `200` | `text/event-stream` | flux SSE (§ 6) | Lire le flux jusqu'à `fin`. |
 | `401` | JSON | `{"detail": "session absente ou expiree"}` | Rouvrir une session (§ 3 et 4), puis renvoyer la question **une fois**. |
 | `422` | JSON | `{"detail": [...]}` | Question vide, trop longue, ou langue inconnue. |
-| `429` | JSON | `{"texte": "..."}` | Afficher `texte` tel quel (déjà dans la langue demandée) : limite du visiteur (5 par minute, 30 par jour) ou plafond du site (60 par jour). Ne pas réessayer seul. |
+| `429` | JSON | `{"texte": "..."}` | Afficher `texte` tel quel (déjà dans la langue demandée) : limite du visiteur (10 par minute, 60 par jour) ou plafond du site (400 par jour). Ne pas réessayer seul. |
 | `500`, `502`, `503`, `504`, coupure réseau | quelconque | | Message générique de la langue de la page (« L'assistant n'a pas pu répondre. Réessayez dans un instant. » / « The assistant couldn't answer. Please try again shortly. »). |
 
 `EventSource` ne sait pas faire de `POST` : lire le flux avec `fetch` et `response.body.getReader()`, décodé en UTF-8 (`TextDecoder`, option `stream: true`).
@@ -209,8 +209,8 @@ Le service suit le fil d'une conversation : « Et quelles technos ? » après un
 |---|---|
 | Question | 500 caractères |
 | Réponse | 450 jetons, 30 s |
-| Visiteur | 5 questions par minute, 30 par jour |
-| Site entier | 60 questions par jour |
+| Visiteur | 10 questions par minute, 60 par jour |
+| Site entier | 400 questions par jour |
 | Session | 30 min, renouvelable sans perdre la conversation |
 | Conversation | 3 derniers échanges et le sujet courant, effacés 30 min après la dernière question |
 | Défi ALTCHA | 120 s, une seule utilisation |

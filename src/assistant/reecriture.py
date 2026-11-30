@@ -74,8 +74,22 @@ def normaliser(mot: str) -> str:
     return "".join(c for c in sans if not unicodedata.combining(c)).lower()
 
 
+# Un nom compose s'ecrit avec ou sans trait d'union (« Etats-Unis », « etats unis ») :
+# ses parties comptent aussi comme mots des sources. Jamais pour un nom qui
+# porte un chiffre (« GPT-4 » n'est pas « GPT » et « 4 »).
+_LIEN = re.compile(r"-")
+
+
 def mots(texte: str) -> set[str]:
-    return {normaliser(m) for m in _MOT.findall(texte) if m not in FINS}
+    res: set[str] = set()
+    for m in _MOT.findall(texte):
+        if m in FINS:
+            continue
+        n = normaliser(m)
+        res.add(n)
+        if not any(c.isdigit() for c in n):
+            res.update(x for x in _LIEN.split(n) if x)
+    return res
 
 
 def noms(texte: str, connus: set[str] = frozenset()) -> set[str]:
@@ -128,8 +142,16 @@ def noms_du_corpus(morceaux: Iterable[Morceau]) -> set[str]:
 
 
 def noms_ajoutes(reecrite: str, sources: str, connus: set[str] = frozenset()) -> set[str]:
-    """Ce que la reecriture nomme et que les sources ne nomment pas."""
-    return noms(reecrite, connus) - mots(sources)
+    """Ce que la reecriture nomme et que les sources ne nomment pas. Un nom
+    compose dont chaque partie figure dans les sources n'est pas un ajout :
+    « et aux etats unis » devient « ... aux Etats-Unis ? » (dialogue du 30/11/2026,
+    retombe a tort sur la question d'origine, puis refuse par le seuil)."""
+    presents = mots(sources)
+    return {
+        n
+        for n in noms(reecrite, connus) - presents
+        if any(c.isdigit() for c in n) or not all(x in presents for x in _LIEN.split(n) if x)
+    }
 
 
 def ajoute_un_nom(reecrite: str, sources: str, connus: set[str] = frozenset()) -> bool:

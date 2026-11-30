@@ -932,3 +932,39 @@ def test_regles_du_30_11_dans_la_consigne():
     assert "une ou deux phrases complètes, pas deux mots" in consigne
     assert "commence par son poste actuel et l'assistant RAG" in consigne
     assert "\u2019" not in consigne and "\u2014" not in consigne and "\u2013" not in consigne
+
+
+# --- Dialogue du 30/11/2026 : « et aux états unis , » ---------------------------
+
+
+def test_nom_compose_avec_ou_sans_trait_d_union():
+    """« états unis » dans la question, « États-Unis » dans la reecriture : rien
+    n'est ajoute. Un nom compose absent des sources reste un ajout."""
+    sources = "et aux états unis ,\nNoan peut travailler en belgique ?"
+    assert not ajoute_un_nom("Noan peut-il travailler aux États-Unis ?", sources)
+    assert not ajoute_un_nom("Noan peut-il travailler aux Etats Unis ?", sources)
+    assert not ajoute_un_nom("Et aux États Unis ?", "Il vise les Etats-Unis.")
+    assert ajoute_un_nom("Noan peut-il travailler au Royaume-Uni ?", sources)
+    assert ajoute_un_nom("Noan a-t-il utilisé GPT-4 ?", "il a utilise gpt et 4 modeles")
+
+
+async def test_suite_sur_un_pays_reecrite_et_cherchee(fabriquer):
+    """Q1 recoit une reponse ; Q2 « et aux états unis , » est une suite :
+    la question reecrite (avec « États-Unis ») passe le garde-fou des noms,
+    puis la recherche et la redaction portent sur elle, pas sur Q2 brute."""
+    autonome = "Noan peut-il travailler aux États-Unis ?"
+    r = FauxReecrivain([suite(autonome)])
+    gen = FauxGenerateur()
+    a = await fabriquer(reecrivain=r, generateur=gen)
+    c = conv()
+    q1 = await poser(a, "Noan peut travailler en belgique ?", c)
+    assert fin(q1)["chemin"] == "reponse" and c.sujet is not None
+    evts = await poser(a, "et aux états unis ,", c)
+    assert len(r.appels) == 1
+    assert (
+        "<question_actuelle>\net aux états unis ,\n</question_actuelle>" in r.appels[0]["contenu"]
+    )
+    assert fin(evts)["bilan"]["memoire"] == "suite"
+    assert diag(evts)["question_traitee"] == autonome
+    assert gen.appels[-1]["contenu"].startswith(f"Question : {autonome}\n")
+    assert fin(evts)["chemin"] == "reponse"

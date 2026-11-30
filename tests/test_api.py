@@ -6,6 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from assistant import config
 from assistant.api import creer_app
 from assistant.evaluation.executer import CibleHttp, resultat
 from assistant.evaluation.jeu import QuestionEval
@@ -85,9 +86,9 @@ def test_limite_par_minute(client):
         client.post(
             "/question", json={"question": "Le moniteur ?", "langue": "fr"}, headers=h
         ).status_code
-        for _ in range(6)
+        for _ in range(11)
     ]
-    assert codes == [200] * 5 + [429]
+    assert codes == [200] * 10 + [429]
 
 
 def test_plafond_global(client, composants):
@@ -193,3 +194,13 @@ async def test_cible_http_de_l_evaluation_lit_le_bilan(composants):
         res = await resultat(cible, q)
     assert res["chemin"] != "inconnu"
     assert res["duree_ms"] is not None and "cout_usd" in res and "meilleure_distance" in res
+
+
+def test_plafonds_du_30_11():
+    """10 par minute, 60 par jour par visiteur, 400 par jour pour le site."""
+    lim = config.charger(env={}).limites
+    assert (
+        lim["questions_par_minute"],
+        lim["questions_par_jour_visiteur"],
+        lim["questions_par_jour_global"],
+    ) == (10, 60, 400)

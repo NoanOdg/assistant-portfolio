@@ -317,3 +317,20 @@ def test_un_texte_publie_deux_fois_entre_une_fois():
         [m("/", "Carte Alpha", "1"), m("/projets", "Carte Alpha", "2"), m("/", "Autre", "3")]
     )
     assert [(x.id, x.url) for x in gardes] == [("2", "/projets"), ("3", "/")]
+
+
+def test_ancres_des_sources_h3_sans_id_et_pile():
+    """Le lien d'une source mene a sa section : un h3 sans id prend l'ancre de
+    son h2 ; la pile prend l'id de son bloc ; un h3 avec id garde le sien."""
+    from assistant.corpus.lecture import lire_page
+
+    html = PAGE_PROJET.replace('<div class="pile">', '<div class="pile" id="pile">').replace(
+        "<p>Les pannes coûtent cher.</p>",
+        "<p>Les pannes coûtent cher.</p><h3>Le coût</h3><p>Une heure d'arrêt.</p>"
+        '<h3 id="le-delai">Le délai</h3><p>Trois jours.</p>',
+    )
+    par_chemin = {s.chemin: s for s in lire_page(html).sections}
+    assert par_chemin[("Pile technique",)].ancre == "pile"
+    assert par_chemin[("Problème", "Le coût")].ancre == "h-probleme"
+    assert par_chemin[("Problème", "Le délai")].ancre == "le-delai"
+    assert par_chemin[("Architecture",)].ancre == "h-architecture"
