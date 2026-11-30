@@ -10,5 +10,14 @@
       "ancienne_sha256": "0387902f4a9e7896bb7b7b79ae58103712ab40ba837c1f8801fd74c719bb81a0",
       "nouvelle_sha256": "b1ed652e95c15320eb9e852299846aba928fd723a13e136040165477fdd39625"
     }
-  ]
+  ],
+  "historique_consigne_juge_v2": [
+    {
+      "le": "2026-11-30",
+      "motif": "30/11/2026 : juste = repond a ce que la question demande, exact, sans invention ni chiffre faux ; un detail de contexte non demande peut manquer. Cause : 12 des 16 echecs du jeu v2 etaient des reponses exactes sanctionnees pour un detail non demande (tri du 30/11).",
+      "ancienne_sha256": null,
+      "nouvelle_sha256": "8907fa0da57241eb8e5e61214f429bc4b26ea49af1a689edcc80eb656cb59916"
+    }
+  ],
+  "consigne_juge_v2_sha256": "8907fa0da57241eb8e5e61214f429bc4b26ea49af1a689edcc80eb656cb59916"
 }
