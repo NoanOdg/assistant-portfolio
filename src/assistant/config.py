@@ -175,6 +175,17 @@ class Reglages:
         cle = "seuil_distance_vertex" if self.mode == "vertex" else "seuil_distance_local"
         return float(self.recherche[cle])
 
+    @property
+    def borne_zone_grise(self) -> float:
+        """Borne haute de la zone grise (-1 : pas de zone grise)."""
+        cle = "borne_zone_grise_vertex" if self.mode == "vertex" else "borne_zone_grise_local"
+        return float(self.recherche.get(cle, -1.0))
+
+    @property
+    def seuil_refus(self) -> float:
+        """Distance au-dessus de laquelle le code refuse sans appeler le modele."""
+        return max(self.seuil_distance, self.borne_zone_grise)
+
     def tarif(self, modele: str) -> dict:
         """Dollars par million de jetons : entree, sortie (reflexion comprise), cache."""
         t = self.modeles.get(modele)
@@ -217,6 +228,9 @@ class Reglages:
             raise ValueError(
                 "seuil de distance non cale pour ce mode : lancer assistant-caler-seuil"
             )
+        borne = self.borne_zone_grise
+        if borne != -1 and not self.seuil_distance <= borne < 2:
+            raise ValueError("borne de la zone grise : -1, ou entre le seuil et 2")
         if self.mode == "vertex":
             if not self.moteur["projet_gcp"]:
                 raise ValueError("ASSISTANT_MOTEUR_PROJET_GCP manquant")

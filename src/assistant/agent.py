@@ -338,7 +338,7 @@ class AssistantAgent(Assistant):
             self.recherche,
             langue=langue,
             passages=self.p.passages,
-            seuil_distance=self.p.seuil_distance,
+            seuil_distance=self.p.seuil_refus,
             appliquer_seuil=self.p.appliquer_seuil,
             site=self.p.site,
             caracteres_page=self.bornes.caracteres_page,

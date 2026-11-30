@@ -17,6 +17,7 @@ from pathlib import Path
 
 from assistant import config
 from assistant.evaluation import jeu as jeu_mod
+from assistant.pipeline import requete_de_recherche
 
 
 def caler(distances_a_repondre: list[float], part_ecartee: float = 0.05) -> float:
@@ -37,7 +38,7 @@ async def distances(
     embedder, recherche = await construire_recherche(r, morceaux)
     res = {}
     for q in questions:
-        v = (await embedder.vectoriser([q.question], "question"))[0]
+        v = (await embedder.vectoriser([requete_de_recherche(q.question, q.langue)], "question"))[0]
         p = await recherche.chercher(v, q.langue, 1)
         res[q.id] = p[0].distance if p else 2.0
     return res

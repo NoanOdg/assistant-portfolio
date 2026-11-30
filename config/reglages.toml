@@ -75,6 +75,19 @@ candidats_hybride = 20
 # d'environnement).
 seuil_distance_local = 0.759298
 seuil_distance_vertex = 0.346760   # cale le 26/11/2026 apres la nouvelle lecture du site (6/18 hors sujet ecartes par le code, 1/20 ecarte a tort) ; -1 = non cale, refus de demarrer
+# Zone grise (30/11/2026). Sous le seuil : passages transmis, comme avant.
+# Entre le seuil et la borne : le code n'ecarte plus, le modele lit les
+# passages et repond [REFUS] s'ils ne suffisent pas (regle 4 de la consigne).
+# Au-dessus de la borne : refus ecrit par le code, modele non appele. Meme regle
+# pour la branche agent, les comparaisons et le prefiltre de tout_le_corpus.
+# -1 : pas de zone grise (sinon, une valeur entre le seuil et 2).
+# Vertex, jeu de travail v2 du 30/11/2026 : cinq questions a repondre ecartees
+# a tort entre 0,3473 et 0,3537 (v29, v05, v31, v07, v40) ; un seul piege dans
+# la zone, v87 (0,3491, information absente, que le modele doit refuser) ; le
+# piege suivant est a 0,3568 (v94, fausse premisse). Borne entre les deux.
+# A recaler avec le seuil : elle depend des memes embeddings.
+borne_zone_grise_local = -1.0
+borne_zone_grise_vertex = 0.355
 
 [agent]
 # Bornes de la branche A, appliquees par le code. Au-dela de max_appels_outils

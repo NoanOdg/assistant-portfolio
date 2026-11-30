@@ -333,9 +333,12 @@ def test_brouillons_du_jeu_v2():
     travail = jeu.charger(jeu.JEU_V2_BROUILLON)
     reserve = jeu.charger(jeu.RESERVE_V2_BROUILLON)
     # 100 et 100, decoupage de l'INSEI : 65 a repondre, 35 a refuser par lot.
+    # Jeu de travail : 66 depuis le 30/11/2026 (v88, cout de l'assistant, publie
+    # depuis sur le site, passee a repondre) ; la reserve garde le decoupage.
     assert len(travail) == 100 and len(reserve) == 100
+    assert sum(1 for q in travail if q.a_repondre) == 66
+    assert sum(1 for q in reserve if q.a_repondre) == 65
     for lot in (travail, reserve):
-        assert sum(1 for q in lot if q.a_repondre) == 65
         assert Counter(q.famille for q in lot)["incomprehensible"] == 4
     # Reserve : chaque question vise un fait ou un piege different.
     brut = yaml.safe_load(jeu.RESERVE_V2_BROUILLON.read_text(encoding="utf-8"))

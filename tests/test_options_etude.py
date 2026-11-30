@@ -540,3 +540,20 @@ async def test_generateur_sans_schema_reste_compatible(fabriquer_assistant):
 
     a = await fabriquer_assistant(generateur=Ancien())
     assert fin(await evenements(a, "Le moniteur détecte-t-il les pannes ?"))["chemin"] == "reponse"
+
+
+def test_zone_grise_du_seuil_dans_les_reglages(tmp_path):
+    """30/11/2026 : borne haute commentee dans reglages.toml, au-dessus du seuil
+    Vertex ; aucune en local. La fabrique la passe au pipeline."""
+    env = {**ENV_TEST, "ASSISTANT_CORPUS_FICHIER": str(tmp_path / "c.jsonl")}
+    r = config.charger(env=env)
+    assert r.borne_zone_grise == -1 and r.seuil_refus == r.seuil_distance
+    assert parametres(r).seuil_refus == r.seuil_distance
+    vertex = r.recherche["borne_zone_grise_vertex"]
+    assert r.recherche["seuil_distance_vertex"] < vertex < 0.36
+    r = config.charger(env={**env, "ASSISTANT_RECHERCHE_BORNE_ZONE_GRISE_LOCAL": "0.9"})
+    assert r.seuil_refus == 0.9 and parametres(r).borne_zone_grise == 0.9
+    r.verifier()
+    r = config.charger(env={**env, "ASSISTANT_RECHERCHE_BORNE_ZONE_GRISE_LOCAL": "0.5"})
+    with pytest.raises(ValueError, match="zone grise"):
+        r.verifier()

@@ -180,14 +180,16 @@ def main_rejuger(argv: list[str] | None = None) -> int:
 def main_simuler_seuil(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Simule le filtre de seuil sur un passage de C.")
     p.add_argument("--resultats", type=Path, nargs="+", required=True)
-    p.add_argument("--seuil", type=float, help="defaut : seuil des reglages pour le mode")
+    p.add_argument(
+        "--seuil",
+        type=float,
+        help="defaut : seuil de refus des reglages (borne de la zone grise s'il y en a une)",
+    )
     p.add_argument("--jeu", type=Path)
     p.add_argument("--config", type=Path, action="append", default=[])
     p.add_argument("--suffixe", default="-seuil")
     a = p.parse_args(argv)
-    seuil = (
-        a.seuil if a.seuil is not None else config.charger(superpositions=a.config).seuil_distance
-    )
+    seuil = a.seuil if a.seuil is not None else config.charger(superpositions=a.config).seuil_refus
     for chemin in a.resultats:
         sortie = _lire(chemin)
         if sortie.get("architecture") not in {"C", None} and sortie.get("mode") != "tout_le_corpus":

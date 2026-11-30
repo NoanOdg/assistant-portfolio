@@ -124,6 +124,7 @@ def parametres(r: Reglages) -> Parametres:
     tarif = r.tarif(m["modele_redaction"])
     return Parametres(
         seuil_distance=r.seuil_distance,
+        borne_zone_grise=r.borne_zone_grise,
         passages=int(r.recherche["passages"]),
         jetons_reponse=int(r.limites["jetons_reponse"]),
         delai_s=float(r.limites["delai_reponse_s"]),

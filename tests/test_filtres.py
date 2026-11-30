@@ -67,3 +67,19 @@ def test_message_en_anglais():
 def test_citations_valides():
     assert citations_valides("A [1] B [3] C [1] D [9]", 6) == [1, 3]
     assert citations_valides("rien", 6) == []
+
+
+def test_un_nombre_ecrit_en_lettres_dans_un_passage_passe_en_chiffres():
+    """v49 du jeu v2 : « two conveyors » sur le site, « 2 conveyors » dans la
+    reponse, remplace a tort par « (see the source) »."""
+    passages = ["The delivered cell: three arms, two conveyors, one work surface."]
+    autorises = chiffres_autorises(passages)
+    f = FiltreFlux(autorises, [], "en")
+    sortie = f.pousser("It had 3 arms, 2 conveyors and 1 work surface, 9 cameras. ") + f.terminer()
+    assert sortie == (
+        "It had 3 arms, 2 conveyors and (see the source) work surface, (see the source) cameras. "
+    )
+    assert f.compteurs.chiffres_remplaces == 2
+    # En francais aussi, mot entier seulement, quelle que soit la casse.
+    assert {"2", "30"} <= chiffres_autorises(["Deux bras, gelé pendant trente heures."])
+    assert "2" not in chiffres_autorises(["Une dizaine de deuxièmes essais."])

@@ -6,7 +6,8 @@
    la distance du meilleur passage est calculee quand meme (journal, prefiltre).
 3. Decider (code) : meilleur passage au-dessus du seuil de distance -> refus
    ecrit d'avance, le modele n'est pas appele (en C, seulement si le prefiltre
-   est choisi).
+   est choisi). Zone grise : entre le seuil et sa borne haute, les passages
+   vont quand meme au modele, qui refuse lui-meme s'ils ne suffisent pas.
 4. Rediger en flux, a partir des seuls passages numerotes, 450 jetons au plus.
    Si le modele repond [REFUS] (ou rien d'autre d'utile), le code affiche le
    refus ecrit d'avance ; un [REFUS] au milieu d'un texte n'est pas affiche. En
@@ -76,6 +77,42 @@ CONSIGNES = {"v1": PROMPTS / "redaction.md", "v2": PROMPTS / "redaction-v2.md"}
 BLOC_ETIQUETTE = PROMPTS / "etiquette.md"
 COMMENTAIRE = re.compile(r"<!--.*?-->\s*", re.S)
 
+# Question d'un seul mot (« AWS ? ») : sa distance au corpus est trop grande pour
+# passer le seuil (vu le 30/11/2026). La recherche porte sur une question qui la
+# rattache a Noan ; le modele lit toujours la question d'origine.
+MOT_SEUL = re.compile(r"^\s*([^\W_][\w+#.\-]*)\s*[?!.]*\s*$")
+NOMS_DE_NOAN = {"noan", "ouedraogo"}
+GABARITS_RECHERCHE = {"fr": "Noan a-t-il utilisé {} ?", "en": "Has Noan used {}?"}
+
+# Premiere question qui renvoie a un echange precedent (« et pour l'autre
+# projet ? ») : sans historique, le code demande de quoi il s'agit plutot que de
+# laisser le modele deviner. A partir du deuxieme tour, la memoire resout.
+RENVOI_SANS_ANTECEDENT = re.compile(
+    r"^\s*(?:et|mais)\s+(?:pour|sur|avec|dans|de)?\s*"
+    r"(?:l['\u2019 ]autre|les autres|celui[- ]l[a\u00e0]|celle[- ]l[a\u00e0]"
+    r"|celui[- ]ci|celle[- ]ci|ce projet|cet autre|[c\u00e7]a)\b"
+    r"|^\s*(?:(?:and\s+)?(?:what|how)\s+about|and(?:\s+for)?)\s+"
+    r"(?:the other|the others|that one|this one|that project|the same)\b",
+    re.I,
+)
+MOTS_RENVOI_MAX = 8
+
+
+def requete_de_recherche(question: str, langue: str) -> str:
+    """Le texte vectorise pour chercher : la question, sauf si elle tient en un mot."""
+    mo = MOT_SEUL.match(question)
+    if mo is None:
+        return question
+    mot = mo.group(1)
+    if len(mot) < 2 or mot.isdigit() or mot.lower() in NOMS_DE_NOAN:
+        return question
+    return GABARITS_RECHERCHE.get(langue, GABARITS_RECHERCHE["fr"]).format(mot)
+
+
+def renvoi_sans_antecedent(question: str) -> bool:
+    """Question courte qui renvoie a un echange (« et pour l'autre projet ? »)."""
+    return len(question.split()) <= MOTS_RENVOI_MAX and bool(RENVOI_SANS_ANTECEDENT.match(question))
+
 
 def charger_consigne(version: str = "v1", etiquette: bool = False) -> str:
     """Texte de la consigne envoye au modele. Les commentaires HTML du fichier
@@ -109,6 +146,9 @@ class Parametres:
     tarif_sortie: float = 1.50
     tarif_cache: float = 0.025
     appliquer_seuil: bool = True
+    # Zone grise : entre le seuil et cette borne, le code n'ecarte plus et le
+    # modele decide ([REFUS] s'il le faut). -1 ou sous le seuil : pas de zone.
+    borne_zone_grise: float = -1.0
     # Options de l'etude (defauts = service servi).
     mode_recherche: str = "rag"  # "rag" ou "tout_le_corpus"
     prefiltre_seuil: bool = False  # tout_le_corpus seulement (option 7c)
@@ -118,6 +158,12 @@ class Parametres:
     etiquette_modele: bool = False  # option 6c, sortie structuree
     aujourd_hui: Callable[[], dt.date] = dt.date.today
     versions: dict = field(default_factory=dict)
+
+    @property
+    def seuil_refus(self) -> float:
+        """Au-dessus, refus ecrit par le code ; entre le seuil et cette valeur,
+        zone grise (les passages vont au modele)."""
+        return max(self.seuil_distance, self.borne_zone_grise)
 
 
 def _donnees(texte: str) -> str:
@@ -376,19 +422,20 @@ class Assistant:
         self, question: str, langue: str, bilan: Bilan
     ) -> tuple[list[Passage], bool]:
         """(passages a transmettre, refus par le seuil)."""
-        vecteur = (await self.embedder.vectoriser([question], "question"))[0]
+        requete = requete_de_recherche(question, langue)
+        vecteur = (await self.embedder.vectoriser([requete], "question"))[0]
         if self.p.mode_recherche == "tout_le_corpus":
             proches = await self.recherche.chercher(vecteur, langue, 1, texte=question)
             d = meilleure_distance(proches)
             bilan.meilleure_distance = round(d, 4) if d is not None else None
-            if self.p.prefiltre_seuil and (d is None or d > self.p.seuil_distance):
+            if self.p.prefiltre_seuil and (d is None or d > self.p.seuil_refus):
                 return [], True
             passages = [Passage(m, 0.0) for m in self.corpus if m.langue == langue]
             return passages, not passages
         passages = await self.recherche.chercher(vecteur, langue, self.p.passages, texte=question)
         d = meilleure_distance(passages)
         bilan.meilleure_distance = round(d, 4) if d is not None else None
-        refus = not passages or (self.p.appliquer_seuil and d > self.p.seuil_distance)
+        refus = not passages or (self.p.appliquer_seuil and d > self.p.seuil_refus)
         return passages, refus
 
     async def _rediger(self, bilan, *args, **kwargs):
@@ -531,7 +578,7 @@ class Assistant:
             d = meilleure_distance(ps)
             if d is not None:
                 toutes.append(d)
-            if ps and not (self.p.appliquer_seuil and d is not None and d > self.p.seuil_distance):
+            if ps and not (self.p.appliquer_seuil and d is not None and d > self.p.seuil_refus):
                 listes.append(ps)
                 retenues.append(d)
         if not listes:
@@ -574,6 +621,13 @@ class Assistant:
             evts, chemin = ecrit
             bilan.aiguillage = "code"
             for e in evts + fin(chemin):
+                yield e
+            return
+
+        if (conversation is None or conversation.premier_tour) and renvoi_sans_antecedent(question):
+            texte = textes.texte(langue, "precision")
+            yield Evenement("refus", {"motif": "precision", "texte": texte})
+            for e in fin("refus_precision"):
                 yield e
             return
 

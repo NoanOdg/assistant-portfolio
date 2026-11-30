@@ -907,3 +907,28 @@ def test_faits_du_jeu_multitours_sont_des_phrases():
 
     brut = yaml.safe_load(jeu_mod.JEU_CONVERSATIONS.read_text(encoding="utf-8"))
     assert all(isinstance(f, str) for q in brut for f in q.get("faits") or [])
+
+
+async def test_renvoi_au_deuxieme_tour_resolu_par_la_memoire(fabriquer):
+    """« et pour l'autre projet ? » : au premier tour, le code demande de
+    preciser ; au deuxieme, la reecriture resout le renvoi comme avant."""
+    r = FauxReecrivain([suite(Q_PANNES)])
+    a = await fabriquer(reecrivain=r)
+    c = conv()
+    evts = await poser(a, "et pour l'autre projet ?", c)
+    assert fin(evts)["chemin"] == "refus_precision" and r.appels == []
+    await poser(a, Q_FORMATION, c)
+    evts = await poser(a, "et pour l'autre projet ?", c)
+    assert len(r.appels) == 1 and fin(evts)["bilan"]["memoire"] == "suite"
+    assert fin(evts)["chemin"] != "refus_precision"
+
+
+def test_regles_du_30_11_dans_la_consigne():
+    consigne = charger_consigne()
+    assert "ne les présente jamais comme un fait" in consigne  # objectif du site
+    assert "le corrige d'abord avec son poste réel" in consigne  # poste prete a Noan
+    assert "le chiffre principal du passage et son point de comparaison" in consigne
+    assert "traduis-les dans la langue de ta réponse" in consigne  # phrases types
+    assert "une ou deux phrases complètes, pas deux mots" in consigne
+    assert "commence par son poste actuel et l'assistant RAG" in consigne
+    assert "\u2019" not in consigne and "\u2014" not in consigne and "\u2013" not in consigne

@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import asyncio
 
+from assistant.agent import AssistantAgent, FauxModeleAgent
 from assistant.generation import FauxGenerateur, Fragment
+from assistant.modeles import Bilan
+from assistant.pipeline import Parametres, renvoi_sans_antecedent, requete_de_recherche
 
-from .conftest import evenements
+from .conftest import SITE, evenements
 
 
 def types(evts) -> list[str]:
@@ -183,3 +186,123 @@ async def test_premier_mot_toujours_lent_finit_en_delai(fabriquer_assistant):
     evts = await evenements(a, "Quel taux de détection des pannes le moniteur atteint-il ?")
     assert fin(evts)["chemin"] == "delai"
     assert len(gen.appels) == 2
+
+
+# Zone grise du seuil (30/11/2026)
+
+
+async def _distance(fabriquer_assistant, question: str) -> float:
+    a = await fabriquer_assistant()
+    return fin(await evenements(a, question))["bilan"]["meilleure_distance"]
+
+
+async def test_zone_grise_le_modele_lit_les_passages(fabriquer_assistant):
+    q = "Quel taux de détection des pannes le moniteur atteint-il ?"
+    d = await _distance(fabriquer_assistant, q)
+    gen = FauxGenerateur()
+    a = await fabriquer_assistant(generateur=gen, seuil=d - 0.01, borne_zone_grise=d + 0.01)
+    assert a.p.seuil_refus == d + 0.01
+    evts = await evenements(a, q)
+    assert fin(evts)["chemin"] == "reponse" and len(gen.appels) == 1
+
+
+async def test_zone_grise_le_modele_peut_refuser(fabriquer_assistant):
+    q = "Quel taux de détection des pannes le moniteur atteint-il ?"
+    d = await _distance(fabriquer_assistant, q)
+    gen = FauxGenerateur("[REFUS]")
+    a = await fabriquer_assistant(generateur=gen, seuil=d - 0.01, borne_zone_grise=d + 0.01)
+    evts = await evenements(a, q)
+    assert fin(evts)["chemin"] == "refus_modele" and len(gen.appels) == 1
+
+
+async def test_au_dessus_de_la_borne_le_code_refuse(fabriquer_assistant):
+    q = "Quel taux de détection des pannes le moniteur atteint-il ?"
+    d = await _distance(fabriquer_assistant, q)
+    gen = FauxGenerateur()
+    a = await fabriquer_assistant(generateur=gen, seuil=d - 0.02, borne_zone_grise=d - 0.01)
+    evts = await evenements(a, q)
+    assert fin(evts)["chemin"] == "refus_seuil" and gen.appels == []
+    # Sans zone grise (defaut -1), ou borne sous le seuil : le seuil seul joue.
+    p = Parametres(seuil_distance=0.3)
+    assert p.seuil_refus == 0.3
+    p.borne_zone_grise = 0.2
+    assert p.seuil_refus == 0.3
+
+
+async def test_comparaison_et_agent_suivent_la_meme_borne(fabriquer_assistant, corpus_exemple):
+    q = "Quel taux de détection des pannes le moniteur atteint-il ?"
+    d = await _distance(fabriquer_assistant, q)
+    a = await fabriquer_assistant(seuil=d - 0.01, borne_zone_grise=d + 0.01)
+    passages, refus = await a._passages_comparaison((q,), "fr", Bilan())
+    assert passages and not refus
+    a.p.borne_zone_grise = -1.0
+    assert (await a._passages_comparaison((q,), "fr", Bilan()))[1] is True
+    morceaux, coord = corpus_exemple
+    p = Parametres(seuil_distance=0.30, borne_zone_grise=0.40, site=SITE)
+    agent = AssistantAgent(a.embedder, a.recherche, FauxModeleAgent(), p, coord, morceaux)
+    assert agent._outils("fr").seuil == 0.40
+
+
+# Question d'un seul mot : recherche rattachee a Noan, question d'origine au modele
+
+
+def test_requete_de_recherche_d_une_question_d_un_mot():
+    assert requete_de_recherche("AWS ?", "fr") == "Noan a-t-il utilisé AWS ?"
+    assert requete_de_recherche("  kubernetes", "en") == "Has Noan used kubernetes?"
+    assert requete_de_recherche("C# ?", "fr") == "Noan a-t-il utilisé C# ?"
+    for q in ("Noan ?", "??", "2026", "a", "azerty uiop", "Noan dispo", "Il connaît AWS ?"):
+        assert requete_de_recherche(q, "fr") == q
+
+
+async def test_une_question_d_un_mot_cherche_la_phrase_mais_le_modele_lit_l_origine(
+    fabriquer_assistant,
+):
+    gen = FauxGenerateur()
+    a = await fabriquer_assistant(generateur=gen)
+    vus: list[str] = []
+    vectoriser = a.embedder.vectoriser
+
+    async def espion(textes, tache, titres=None):
+        vus.extend(textes)
+        return await vectoriser(textes, tache, titres)
+
+    a.embedder.vectoriser = espion
+    await evenements(a, "Python ?")
+    assert vus == ["Noan a-t-il utilisé Python ?"]
+    assert gen.appels[0]["contenu"].startswith("Question : Python ?\n")
+
+
+# Renvoi sans antecedent : le code demande de preciser
+
+
+def test_renvoi_sans_antecedent():
+    for q in (
+        "et pour l'autre projet ?",
+        "Et pour l\u2019autre ?",
+        "et celui-là ?",
+        "And what about the other one?",
+        "what about that project?",
+    ):
+        assert renvoi_sans_antecedent(q), q
+    for q in (
+        "Et pour Hydre ?",
+        "Et quelles technos utilise-t-il ?",
+        "and then?",
+        "what about the thing",
+        "Quel est l'autre projet de vision ?",
+        "et pour l'autre projet, celui qu'il a fait seul en robotique, combien de bras ?",
+    ):
+        assert not renvoi_sans_antecedent(q), q
+
+
+async def test_premiere_question_qui_renvoie_a_rien_demande_de_preciser(fabriquer_assistant):
+    gen = FauxGenerateur()
+    a = await fabriquer_assistant(generateur=gen)
+    avant = a.embedder.appels
+    for langue, attendu in (("fr", "nommer le projet"), ("en", "name the project")):
+        evts = await evenements(a, "et pour l'autre projet ?", langue)
+        assert types(evts) == ["refus", "fin"]
+        refus = evts[0].donnees
+        assert refus["motif"] == "precision" and attendu in refus["texte"]
+        assert fin(evts)["chemin"] == "refus_precision"
+    assert a.embedder.appels == avant and gen.appels == []

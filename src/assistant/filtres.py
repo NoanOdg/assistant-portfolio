@@ -1,6 +1,7 @@
 """Filtres appliques au texte du modele, en flux, avant qu'il parte au navigateur.
 
-- tout chiffre absent des passages est remplace par "(voir la source)" ;
+- tout chiffre absent des passages est remplace par "(voir la source)" (un
+  nombre ecrit en toutes lettres dans un passage, « two conveyors », compte) ;
 - tout lien hors liste blanche est retire, liens Markdown ramenes a leur texte ;
 - aucune image, aucune balise HTML ;
 - aucun courriel : la carte de contact l'affiche, le modele ne l'ecrit jamais ;
@@ -29,6 +30,18 @@ URL = re.compile(r"https?://[^\s)\]>]*[^\s)\]>.,;:!?]")
 HTML = re.compile(r"</?[A-Za-z][^>]*>")
 # Trois chiffres : en tout_le_corpus, un renvoi va jusqu'a [178] et plus (defaut D2).
 CITATION = re.compile(r"\[(\d{1,3})\]")
+# Nombres ecrits en toutes lettres dans les passages : le modele les recopie
+# souvent en chiffres (« two conveyors » devenu « 2 conveyors », 30/11/2026).
+# De deux a douze, puis les dizaines ; « un » et « one » sont trop ambigus.
+EN_LETTRES = {
+    "deux": "2", "trois": "3", "quatre": "4", "cinq": "5", "six": "6", "sept": "7",
+    "huit": "8", "neuf": "9", "dix": "10", "onze": "11", "douze": "12",
+    "vingt": "20", "trente": "30", "quarante": "40", "cinquante": "50", "soixante": "60",
+    "two": "2", "three": "3", "four": "4", "five": "5", "seven": "7", "eight": "8",
+    "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "twenty": "20",
+    "thirty": "30", "forty": "40", "fifty": "50", "sixty": "60",
+}  # fmt: skip
+MOT_NOMBRE = re.compile(r"\b(" + "|".join(EN_LETTRES) + r")\b", re.I)
 
 
 def formes(nombre: str) -> set[str]:
@@ -55,6 +68,7 @@ def chiffres_autorises(textes: Iterable[str]) -> set[str]:
     for texte in textes:
         for mo in NOMBRE.finditer(texte):
             autorises |= formes(mo.group(0))
+        autorises |= {EN_LETTRES[m.lower()] for m in MOT_NOMBRE.findall(texte)}
     return autorises
 
 
